@@ -77,6 +77,8 @@ InnoDB使用间隙锁的目的，一方面是为了防止幻读，以满足相�
   此外，删除在内部被视为更新，其中行中的特殊位被设置为将其标记为已删除
 
 * read view:数据快照，在读数据时（只有在select情况下才会创建视图），我们得到的是那个时间点的快照数据，而不用管同时其他事务对数据的修改，查询过程中，若其他事务修改了数据，那么就需要从 undo log中获取旧版本的数据。这么做可以有效避免因为需要加锁（来阻止其他事务同时对这些数据的修改）而导致事务并行度下降的问题。同时也保证了数据的一致性。  
+
+*  何时创建快照：在RC隔离级别下，是每个SELECT都会获取最新的read view；而在RR隔离级别下，则是当事务中的第一个SELECT请求才创建read view。
   
 * read view的数据结构，当前事务标识creator_trx_id，当前活跃事务数量n_trx_ids，当前活跃事务数组trx_ids，视图链表view_list，能看见最大版本low_limit_id（大于等于low_limit_id的版本都看不见），能看见的最小版本up_limit_id（小于up_limit_id的版本都看见）；比如：当前事务creator_trx_id=5，活跃事务n_trx_ids=4，活跃事务数组trx_ids=[8,4,3](不包括当前事务),low_limit_id=8，up_limit_id=3，视图链表view_list=trx8->trx4->trx3;在活跃数组中的事务，通过二分法查找，如果查找出来的事务与当前事务相等则可见，否则就不可见。也就是说最好可见的事务版本是当前版本和小于up_limit_id的版本。  
   
@@ -94,8 +96,6 @@ InnoDB使用间隙锁的目的，一方面是为了防止幻读，以满足相�
   对于update，如果是原地更新，undo中会记录键值和老值。update如果是通过delete+insert方式进行的，则undo中记录键值，不需记录老值。其中delete也是标记删除记录。二级索引的更新总是delete+insert方式进行。
   
 * 如果当前行的事务不可见，则根据DB_ROLL_PTR去undo log信息中寻找，再判断下这个版本的数据是否可见，以此类推。
-  
-*  何时创建快照：在RC隔离级别下，是每个SELECT都会获取最新的read view；而在RR隔离级别下，则是当事务中的第一个SELECT请求才创建read view。
 
 * insert：当事务1插入一条数据时，回滚指针是null，生成一条Insert undo log。  
   
